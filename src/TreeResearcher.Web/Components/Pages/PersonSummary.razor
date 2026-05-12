@@ -1,0 +1,355 @@
+@page "/person/{PersonId:guid}"
+@rendermode InteractiveServer
+@using TreeResearcher.Web.Services
+@inject TreeResearcherApiClient ApiClient
+@inject NavigationManager Nav
+@inject FamilySearchSession Session
+
+<PageTitle>@(_person?.FullName ?? "Person") — TreeResearcher</PageTitle>
+
+@if (_isLoading)
+{
+    <div class="text-center py-5">
+        <div class="spinner-border text-primary" role="status"></div>
+        <p class="mt-2">Loading research results...</p>
+    </div>
+}
+else if (_person is null)
+{
+    <div class="alert alert-warning">Person not found. <a href="/">Start a new search.</a></div>
+}
+else
+{
+    <div class="row g-4">
+        <!-- Person Header -->
+        <div class="col-12">
+            <div class="card shadow-sm border-0 bg-dark text-white">
+                <div class="card-body p-4">
+                    <div class="row align-items-center">
+                        <div class="col-auto">
+                            <div class="bg-secondary rounded-circle d-flex align-items-center justify-content-center" style="width:72px;height:72px">
+                                <i class="bi bi-person-fill fs-1"></i>
+                            </div>
+                        </div>
+                        <div class="col">
+                            <h1 class="h3 mb-1">@_person.FullName</h1>
+                            <div class="d-flex flex-wrap gap-2 mb-2">
+                                @if (_person.FamilySearchId is not null)
+                                {
+                                    <span class="badge bg-light text-dark">
+                                        <i class="bi bi-diagram-3 me-1"></i>FS: @_person.FamilySearchId
+                                    </span>
+                                }
+                                @if (_person.WikiTreeId is not null)
+                                {
+                                    <a class="badge bg-success bg-opacity-75 text-white text-decoration-none"
+                                       href="https://www.wikitree.com/wiki/@_person.WikiTreeId" target="_blank"
+                                       title="View on WikiTree">
+                                        WT: @_person.WikiTreeId
+                                    </a>
+                                }
+                                <span class="badge bg-light text-dark">@_person.Gender</span>
+                                <ConfidenceBadge Score="_person.OverallConfidenceScore" Size="lg" />
+                            </div>
+                            <div class="text-white-50 small">
+                                @if (_person.BirthDate is not null || _person.BirthPlace is not null)
+                                {
+                                    <span><i class="bi bi-calendar me-1"></i>Born: @_person.BirthDate @_person.BirthPlace</span>
+                                }
+                                @if (_person.DeathDate is not null || _person.DeathPlace is not null)
+                                {
+                                    <span class="ms-3"><i class="bi bi-calendar-x me-1"></i>Died: @_person.DeathDate @_person.DeathPlace</span>
+                                }
+                            </div>
+                        </div>
+                        <div class="col-auto d-flex gap-2">
+                            @if (_person?.FamilySearchId is not null)
+                            {
+                                <button class="btn btn-warning" @onclick="ResearchFullProfile" disabled="@(_researchingFsId is not null)">
+                                    @if (_researchingFsId == _person?.FamilySearchId)
+                                    {
+                                        <span class="spinner-border spinner-border-sm me-1" role="status"></span>
+                                        <span>Starting...</span>
+                                    }
+                                    else
+                                    {
+                                        <i class="bi bi-arrow-repeat me-1"></i>
+                                        <span>Research Full Profile</span>
+                                    }
+                                </button>
+                            }
+                            <a href="/" class="btn btn-success">
+                                <i class="bi bi-search me-1"></i>New Search
+                            </a>
+                            <div class="dropdown">
+                                <button class="btn btn-outline-light dropdown-toggle" type="button" data-bs-toggle="dropdown">
+                                    <i class="bi bi-download me-1"></i>Export
+                                </button>
+                                <ul class="dropdown-menu">
+                                    <li><a class="dropdown-item" href="@ApiClient.GetExportUrl(PersonId, "gedcom")" target="_blank">
+                                        <i class="bi bi-file-text me-2"></i>GEDCOM (.ged)
+                                    </a></li>
+                                    <li><a class="dropdown-item" href="@ApiClient.GetExportUrl(PersonId, "csv")" target="_blank">
+                                        <i class="bi bi-table me-2"></i>CSV (.csv)
+                                    </a></li>
+                                    <li><a class="dropdown-item" href="@ApiClient.GetExportUrl(PersonId, "pdf")" target="_blank">
+                                        <i class="bi bi-file-pdf me-2"></i>PDF Report
+                                    </a></li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Facts with Provenance -->
+        <div class="col-lg-8">
+            <div class="card shadow-sm">
+                <div class="card-header bg-light d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0"><i class="bi bi-list-check me-2"></i>Life Events</h5>
+                    <span class="badge bg-secondary">@_person.Facts.Count facts</span>
+                </div>
+                <div class="card-body p-0">
+                    @foreach (var fact in _person.Facts.OrderBy(f => f.Date))
+                    {
+                        <FactRow Fact="fact" />
+                    }
+                    @if (!_person.Facts.Any())
+                    {
+                        <div class="p-4 text-muted text-center">No life events found.</div>
+                    }
+                </div>
+            </div>
+
+            <!-- Suggestions -->
+            @if (_suggestions.Any())
+            {
+                <div class="card shadow-sm mt-4">
+                    <div class="card-header bg-warning bg-opacity-10 d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0">
+                            <i class="bi bi-lightbulb me-2 text-warning"></i>Suggested Records
+                            <span class="fs-6 fw-normal text-muted ms-2">Possible matches from external sources</span>
+                        </h5>
+                        <span class="badge bg-warning text-dark">@_suggestions.Count</span>
+                    </div>
+                    <div class="card-body p-0">
+                        @foreach (var suggestion in _suggestions.Take(10))
+                        {
+                            <div class="p-3 border-bottom">
+                                <div class="d-flex justify-content-between align-items-start">
+                                    <div class="flex-grow-1">
+                                        <div class="fw-semibold">@suggestion.SuggestedName</div>
+                                        <div class="small text-muted mb-1">
+                                            @suggestion.ExternalSource
+                                            @if (suggestion.WikiTreeId is not null)
+                                            {
+                                                <span class="ms-1">&mdash;</span>
+                                                <a href="https://www.wikitree.com/wiki/@suggestion.WikiTreeId"
+                                                   target="_blank"
+                                                   class="ms-1 text-decoration-none">
+                                                    <i class="bi bi-tree me-1 text-success"></i>@suggestion.WikiTreeId
+                                                </a>
+                                                <span class="text-muted ms-1 fst-italic small">(via @suggestion.ExternalSource)</span>
+                                            }
+                                            else
+                                            {
+                                                var extUrl = ExternalUrl(suggestion.ExternalSource, suggestion.ExternalId);
+                                                <span class="ms-1">&mdash;
+                                                @if (extUrl is not null)
+                                                {
+                                                    <a href="@extUrl" target="_blank" class="ms-1">@suggestion.ExternalId</a>
+                                                }
+                                                else
+                                                {
+                                                    <span class="ms-1">@suggestion.ExternalId</span>
+                                                }
+                                                </span>
+                                            }
+                                            @if (suggestion.BirthDate is not null)
+                                            { <span class="ms-2">b. @suggestion.BirthDate</span> }
+                                            @if (suggestion.BirthPlace is not null)
+                                            { <span class="ms-1">@suggestion.BirthPlace</span> }
+                                        </div>
+                                        @if (suggestion.Evidence is not null)
+                                        {
+                                            <details class="mt-1">
+                                                <summary class="small text-primary" style="cursor:pointer">Score breakdown</summary>
+                                                <pre class="small bg-light p-2 mt-1 rounded" style="white-space:pre-wrap">@suggestion.Evidence</pre>
+                                            </details>
+                                        }
+                                    </div>
+                                    <div class="ms-3 text-end d-flex flex-column align-items-end gap-2">
+                                        <ConfidenceBadge Score="suggestion.ConfidenceScore" />
+                                        @if (suggestion.WikiTreeId is not null)
+                                        {
+                                            var wtId = suggestion.WikiTreeId;
+                                            <button class="btn btn-outline-success btn-sm"
+                                                    title="Research @suggestion.SuggestedName on WikiTree"
+                                                    @onclick="() => ResearchWikiTreeSuggestion(wtId)"
+                                                    disabled="@(_researchingWtId is not null)">
+                                                @if (_researchingWtId == wtId)
+                                                {
+                                                    <span class="spinner-border spinner-border-sm me-1" role="status"></span>
+                                                    <span>Starting...</span>
+                                                }
+                                                else
+                                                {
+                                                    <i class="bi bi-search me-1"></i><span>Research</span>
+                                                }
+                                            </button>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+
+        <!-- Sidebar: Family -->
+        <div class="col-lg-4">
+            <div class="card shadow-sm">
+                <div class="card-header bg-light">
+                    <h5 class="mb-0"><i class="bi bi-people me-2"></i>Family Members</h5>
+                </div>
+                <div class="list-group list-group-flush">
+                    @foreach (var group in _relationships.GroupBy(r => r.RelationshipType))
+                    {
+                        <div class="list-group-item list-group-item-secondary py-2 px-3">
+                            <small class="fw-semibold text-uppercase">@group.Key</small>
+                        </div>
+                        @foreach (var rel in group)
+                        {
+                            <div class="list-group-item px-3 py-2">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <a href="/person/@rel.RelatedPersonId" class="text-decoration-none text-reset flex-grow-1">
+                                        <div class="fw-semibold">@rel.RelatedPersonName</div>
+                                        <div class="small text-muted">
+                                            @if (rel.BirthDate is not null) { <span>b. @rel.BirthDate</span> }
+                                            @if (rel.DeathDate is not null) { <span class="ms-2">d. @rel.DeathDate</span> }
+                                        </div>
+                                    </a>
+                                    <div class="d-flex align-items-center gap-2 ms-2">
+                                        <ConfidenceBadge Score="rel.ConfidenceScore" Size="sm" />
+                                        @if (rel.FamilySearchId is not null)
+                                        {
+                                            var fsId = rel.FamilySearchId;
+                                            <button class="btn btn-warning btn-sm"
+                                                    title="Research full profile for @rel.RelatedPersonName"
+                                                    @onclick="() => ResearchMember(fsId)"
+                                                    disabled="@(_researchingFsId is not null)">
+                                                @if (_researchingFsId == rel.FamilySearchId)
+                                                {
+                                                    <span class="spinner-border spinner-border-sm" role="status"></span>
+                                                }
+                                                else
+                                                {
+                                                    <span>&#x21BA;</span>
+                                                }
+                                            </button>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    }
+                    @if (!_relationships.Any())
+                    {
+                        <div class="list-group-item text-muted">No family members found.</div>
+                    }
+                </div>
+            </div>
+
+            <!-- Research Tips -->
+            <div class="card shadow-sm mt-3">
+                <div class="card-header bg-light">
+                    <h5 class="mb-0"><i class="bi bi-compass me-2"></i>Next Research Steps</h5>
+                </div>
+                <div class="card-body">
+                    <ul class="list-unstyled mb-0">
+                        @if (_person.BirthDate is null)
+                        {
+                            <li class="mb-2"><i class="bi bi-exclamation-circle text-warning me-2"></i>Birth date missing — search census records</li>
+                        }
+                        @if (_person.DeathDate is null)
+                        {
+                            <li class="mb-2"><i class="bi bi-exclamation-circle text-warning me-2"></i>Death date missing — search obituaries</li>
+                        }
+                        @if (!_relationships.Any(r => r.RelationshipType == "Parent"))
+                        {
+                            <li class="mb-2"><i class="bi bi-exclamation-circle text-warning me-2"></i>No parents found — check FamilySearch for parent-child relationships</li>
+                        }
+                        <li class="mb-2"><i class="bi bi-newspaper text-info me-2"></i>Search <a href="https://chroniclingamerica.loc.gov" target="_blank">Chronicling America</a> for newspaper mentions</li>
+                        <li><i class="bi bi-archive text-info me-2"></i>Check <a href="https://catalog.archives.gov" target="_blank">National Archives</a> for federal records</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public Guid PersonId { get; set; }
+
+    private PersonDetailDto? _person;
+    private List<SuggestionDto> _suggestions = [];
+    private List<RelationshipDto> _relationships = [];
+    private bool _isLoading = true;
+    private string? _researchingFsId;
+    private string? _researchingWtId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _person = await ApiClient.GetPersonAsync(PersonId);
+        if (_person is not null)
+        {
+            var suggestionsTask = ApiClient.GetSuggestionsAsync(PersonId);
+            var relationshipsTask = ApiClient.GetRelationshipsAsync(PersonId);
+            await Task.WhenAll(suggestionsTask, relationshipsTask);
+            _suggestions = await suggestionsTask;
+            _relationships = await relationshipsTask;
+        }
+        _isLoading = false;
+    }
+
+    private async Task ResearchFullProfile()
+    {
+        if (_person?.FamilySearchId is null || Session.AccessToken is null) return;
+        await ResearchMember(_person.FamilySearchId);
+    }
+
+    private async Task ResearchMember(string familySearchId)
+    {
+        if (Session.AccessToken is null)
+        {
+            Nav.NavigateTo("/");
+            return;
+        }
+        _researchingFsId = familySearchId;
+        var job = await ApiClient.StartSearchAsync(familySearchId, Session.AccessToken);
+        if (job is not null)
+            Nav.NavigateTo($"/search/{job.JobId}", forceLoad: true);
+        else
+            _researchingFsId = null;
+    }
+
+    private static string? ExternalUrl(string source, string id) => source switch
+    {
+        "Wikidata" => $"https://www.wikidata.org/wiki/{id}",
+        "ChroniclingAmerica" => $"https://chroniclingamerica.loc.gov/lccn/{id}",
+        "NationalArchives" => $"https://catalog.archives.gov/id/{id}",
+        _ => null
+    };
+
+    private async Task ResearchWikiTreeSuggestion(string wikiTreeId)
+    {
+        _researchingWtId = wikiTreeId;
+        var job = await ApiClient.StartWikiTreeSearchAsync(wikiTreeId, Session.AccessToken);
+        if (job is not null)
+            Nav.NavigateTo($"/search/{job.JobId}", forceLoad: true);
+        else
+            _researchingWtId = null;
+    }
+}

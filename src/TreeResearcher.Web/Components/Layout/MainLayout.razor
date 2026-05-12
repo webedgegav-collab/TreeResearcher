@@ -1,0 +1,34 @@
+@inherits LayoutComponentBase
+
+<nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+    <div class="container-fluid">
+        <a class="navbar-brand fw-bold" href="/">
+            <i class="bi bi-tree me-2"></i>TreeResearcher
+        </a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="navbarNav">
+            <ul class="navbar-nav me-auto">
+                <li class="nav-item">
+                    <NavLink class="nav-link" href="/" Match="NavLinkMatch.All">
+                        <i class="bi bi-search me-1"></i>Search
+                    </NavLink>
+                </li>
+            </ul>
+        </div>
+    </div>
+</nav>
+
+<main class="container-fluid py-4">
+    @Body
+</main>
+
+<footer class="footer text-muted py-3 border-top mt-4">
+    <div class="container-fluid">
+        <small>
+            TreeResearcher &mdash; Genealogy research powered by FamilySearch, Wikidata, and public archives.
+            Data sourced from official APIs only. Always verify records independently.
+        </small>
+    </div>
+</footer>

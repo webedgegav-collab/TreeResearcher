@@ -1,0 +1,95 @@
+@using TreeResearcher.Web.Services
+
+@* Renders a single life event fact with expandable provenance *@
+
+<div class="fact-row p-3 border-bottom">
+    <div class="row align-items-start">
+        <div class="col-auto">
+            <div class="fact-icon @IconColorClass rounded-circle d-flex align-items-center justify-content-center" style="width:40px;height:40px">
+                <i class="bi @FactIconClass text-white"></i>
+            </div>
+        </div>
+        <div class="col">
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <span class="fw-semibold">@Fact.FactType</span>
+                    @if (Fact.Value is not null)
+                    {
+                        <span class="ms-2 text-muted small">@Fact.Value</span>
+                    }
+                    <div class="text-muted small mt-1">
+                        @if (Fact.Date is not null)
+                        { <span><i class="bi bi-calendar me-1"></i>@Fact.Date</span> }
+                        @if (Fact.Place is not null)
+                        { <span class="ms-2"><i class="bi bi-geo-alt me-1"></i>@Fact.Place</span> }
+                    </div>
+                </div>
+                <div class="ms-3">
+                    <ConfidenceBadge Score="Fact.ConfidenceScore" Size="sm" />
+                </div>
+            </div>
+
+            @if (Fact.Sources.Any())
+            {
+                <details class="mt-2">
+                    <summary class="small text-primary" style="cursor:pointer">
+                        <i class="bi bi-journal-text me-1"></i>
+                        @Fact.Sources.Count source@(Fact.Sources.Count != 1 ? "s" : "")
+                    </summary>
+                    <div class="mt-2 ps-2">
+                        @foreach (var source in Fact.Sources)
+                        {
+                            <div class="d-flex align-items-start mb-1">
+                                <i class="bi bi-dot me-1 text-muted mt-1"></i>
+                                <div>
+                                    @if (source.Url is not null)
+                                    {
+                                        <a href="@source.Url" target="_blank" rel="noopener" class="small">@source.SourceTitle</a>
+                                    }
+                                    else
+                                    {
+                                        <span class="small">@source.SourceTitle</span>
+                                    }
+                                    <span class="badge bg-light text-dark small ms-1">@source.SourceType</span>
+                                    <span class="text-muted small ms-1">trust: @(source.TrustLevel.ToString("P0"))</span>
+                                </div>
+                            </div>
+                        }
+                        @if (Fact.ConfidenceExplanation is not null)
+                        {
+                            <div class="small text-muted mt-1 fst-italic">@Fact.ConfidenceExplanation</div>
+                        }
+                    </div>
+                </details>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public FactDto Fact { get; set; } = null!;
+
+    private string FactIconClass => Fact.FactType switch
+    {
+        "Birth" => "bi-star",
+        "Death" => "bi-flower1",
+        "Marriage" => "bi-heart",
+        "Baptism" => "bi-droplet",
+        "Burial" => "bi-tree",
+        "Residence" => "bi-house",
+        "Occupation" => "bi-briefcase",
+        "Military" => "bi-shield",
+        "Immigration" => "bi-airplane",
+        "Census" => "bi-people",
+        _ => "bi-calendar-event"
+    };
+
+    private string IconColorClass => Fact.FactType switch
+    {
+        "Birth" => "bg-success",
+        "Death" => "bg-secondary",
+        "Marriage" => "bg-danger",
+        "Military" => "bg-primary",
+        _ => "bg-info"
+    };
+}

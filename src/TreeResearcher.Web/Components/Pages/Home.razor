@@ -1,0 +1,310 @@
+@page "/"
+@rendermode InteractiveServer
+@using TreeResearcher.Web.Services
+@inject TreeResearcherApiClient ApiClient
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@inject IConfiguration Config
+@inject FamilySearchSession Session
+
+<PageTitle>TreeResearcher — Search</PageTitle>
+
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card shadow-sm">
+            <div class="card-body p-4">
+                <h1 class="h3 mb-1">
+                    <i class="bi bi-tree me-2 text-success"></i>Genealogy Research
+                </h1>
+                <p class="text-muted mb-4">
+                    Enter a FamilySearch or WikiTree person ID to start a comprehensive research job.
+                    We'll search multiple genealogy sources, Wikidata, newspaper archives, and more.
+                </p>
+
+                @if (!_isAuthenticated)
+                {
+                    <div class="alert alert-info d-flex align-items-center">
+                        <i class="bi bi-info-circle-fill me-2"></i>
+                        <div>
+                            Connect your FamilySearch account to begin researching.
+                            <button class="btn btn-primary btn-sm ms-3" @onclick="ConnectFamilySearch">
+                                <i class="bi bi-person-check me-1"></i>Connect FamilySearch
+                            </button>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="alert alert-success d-flex align-items-center py-2">
+                        <i class="bi bi-check-circle-fill me-2"></i>
+                        <small>FamilySearch connected</small>
+                    </div>
+                }
+
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">Person ID</label>
+                    <div class="input-group">
+                        <span class="input-group-text"><i class="bi bi-person"></i></span>
+                        <input type="text" class="form-control form-control-lg"
+                               placeholder="e.g., KWQM-VCX or Dixon-123"
+                               @bind="_personId"
+                               @bind:event="oninput"
+                               @onkeydown="HandleKeyDown" />
+                        <button class="btn btn-success btn-lg"
+                                @onclick="StartSearch"
+                                disabled="@(string.IsNullOrWhiteSpace(_personId) || _isSearching || (!_isAuthenticated && !IsWikiTreeId(_personId)))">
+                            @if (_isSearching)
+                            {
+                                <span class="spinner-border spinner-border-sm me-1" role="status"></span>
+                                <span>Starting...</span>
+                            }
+                            else
+                            {
+                                <i class="bi bi-search me-1"></i>
+                                <span>Research</span>
+                            }
+                        </button>
+                    </div>
+                    <div class="form-text">
+                        FamilySearch IDs: <code>XXXX-XXX(X)</code> — requires FamilySearch login.
+                        WikiTree IDs: <code>Surname-Number</code> (e.g., <code>Dixon-123</code>) — no login needed.
+                    </div>
+                </div>
+
+                @if (_errorMessage is not null)
+                {
+                    <div class="alert alert-danger d-flex align-items-center">
+                        <i class="bi bi-exclamation-triangle-fill me-2"></i>
+                        @_errorMessage
+                    </div>
+                }
+
+                @if (_progressUrl is not null)
+                {
+                    <div class="alert alert-info d-flex align-items-center">
+                        <i class="bi bi-hourglass-split me-2"></i>
+                        <div>
+                            Research job started! Navigating to progress page...
+                            <a href="@_progressUrl" class="ms-2 fw-semibold">Click here if you are not redirected</a>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div class="card shadow-sm mt-4">
+            <div class="card-header bg-light">
+                <h5 class="mb-0"><i class="bi bi-info-circle me-2"></i>How It Works</h5>
+            </div>
+            <div class="card-body">
+                <div class="row g-3">
+                    <div class="col-md-3 text-center">
+                        <div class="bg-primary bg-opacity-10 rounded p-3 mb-2">
+                            <i class="bi bi-cloud-download fs-3 text-primary"></i>
+                        </div>
+                        <h6>1. Fetch</h6>
+                        <small class="text-muted">Pull person, relationships, and sources from FamilySearch</small>
+                    </div>
+                    <div class="col-md-3 text-center">
+                        <div class="bg-success bg-opacity-10 rounded p-3 mb-2">
+                            <i class="bi bi-search fs-3 text-success"></i>
+                        </div>
+                        <h6>2. Search</h6>
+                        <small class="text-muted">Search Wikidata, newspaper archives, and national archives</small>
+                    </div>
+                    <div class="col-md-3 text-center">
+                        <div class="bg-warning bg-opacity-10 rounded p-3 mb-2">
+                            <i class="bi bi-diagram-3 fs-3 text-warning"></i>
+                        </div>
+                        <h6>3. Resolve</h6>
+                        <small class="text-muted">Match records using name similarity, dates, and family co-occurrence</small>
+                    </div>
+                    <div class="col-md-3 text-center">
+                        <div class="bg-info bg-opacity-10 rounded p-3 mb-2">
+                            <i class="bi bi-file-earmark-text fs-3 text-info"></i>
+                        </div>
+                        <h6>4. Report</h6>
+                        <small class="text-muted">Produce a sourced biography with confidence scores</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card shadow-sm mt-4">
+            <div class="card-header bg-light">
+                <h5 class="mb-0"><i class="bi bi-database me-2"></i>Data Sources</h5>
+            </div>
+            <div class="card-body">
+                <ul class="list-unstyled mb-0">
+                    <li class="mb-2"><span class="badge bg-success me-2">Free</span><strong>FamilySearch</strong> — Official API, OAuth2, billions of records</li>
+                    <li class="mb-2"><span class="badge bg-success me-2">Free</span><strong>Wikidata</strong> — SPARQL, notable historical persons, CC0</li>
+                    <li class="mb-2"><span class="badge bg-success me-2">Free</span><strong>Chronicling America</strong> — Library of Congress digitized newspapers 1789–1963</li>
+                    <li class="mb-2"><span class="badge bg-info me-2">Key Req.</span><strong>National Archives</strong> — U.S. federal records catalog, free API key</li>
+                    <li class="mb-2"><span class="badge bg-secondary me-2">Not Available</span><strong>FindAGrave</strong> — No public API; ToS prohibits scraping</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string _personId = string.Empty;
+    private bool _isAuthenticated = false;
+    private bool _isSearching = false;
+    private string? _errorMessage;
+    private string? _progressUrl;
+
+    [SupplyParameterFromQuery(Name = "code")]
+    private string? OAuthCode { get; set; }
+
+    [SupplyParameterFromQuery(Name = "state")]
+    private string? OAuthState { get; set; }
+
+    [SupplyParameterFromQuery(Name = "clearAuth")]
+    private string? ClearAuth { get; set; }
+
+    // Access token stored in memory for this circuit (production: use distributed session)
+    private static string? _accessToken;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            if (ClearAuth == "true")
+            {
+                _accessToken = null;
+                Session.AccessToken = null;
+                Nav.NavigateTo("/", replace: true);
+                return;
+            }
+
+            _isAuthenticated = !string.IsNullOrEmpty(_accessToken);
+            if (_accessToken is not null) Session.AccessToken = _accessToken;
+
+            // Handle OAuth callback
+            if (!string.IsNullOrEmpty(OAuthCode) && !_isAuthenticated)
+            {
+                await HandleOAuthCallback();
+            }
+
+            StateHasChanged();
+        }
+    }
+
+    private async Task HandleOAuthCallback()
+    {
+        try
+        {
+            var codeVerifier = await JS.InvokeAsync<string?>("sessionStorage.getItem", "fs_pkce_verifier");
+            if (string.IsNullOrEmpty(codeVerifier))
+            {
+                _errorMessage = "Authentication session expired. Please try connecting again.";
+                return;
+            }
+
+            await JS.InvokeVoidAsync("sessionStorage.removeItem", "fs_pkce_verifier");
+
+            var redirectUri = Nav.BaseUri.TrimEnd('/');
+            var token = await ApiClient.ExchangeTokenAsync(OAuthCode!, redirectUri, codeVerifier);
+            if (token is not null)
+            {
+                _accessToken = token;
+                Session.AccessToken = token;
+                _isAuthenticated = true;
+                Nav.NavigateTo("/", replace: true);
+            }
+            else
+            {
+                _errorMessage = "Failed to authenticate with FamilySearch. Please try again.";
+            }
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = $"Authentication error: {ex.Message}";
+        }
+    }
+
+    private async Task ConnectFamilySearch()
+    {
+        _errorMessage = null;
+        try
+        {
+            var state = Guid.NewGuid().ToString("N");
+            var redirectUri = Nav.BaseUri.TrimEnd('/');
+            var (authUrl, codeVerifier) = await ApiClient.GetAuthorizationUrlAsync(redirectUri, state);
+            if (authUrl is not null && codeVerifier is not null)
+            {
+                await JS.InvokeVoidAsync("sessionStorage.setItem", "fs_pkce_verifier", codeVerifier);
+                Nav.NavigateTo(authUrl, forceLoad: true);
+            }
+            else
+            {
+                _errorMessage = "Could not retrieve FamilySearch authorization URL. Check API configuration.";
+            }
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = $"Connection error: {ex.Message}";
+        }
+    }
+
+    private async Task HandleKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await StartSearch();
+    }
+
+    private static bool IsWikiTreeId(string id) =>
+        !string.IsNullOrWhiteSpace(id) &&
+        System.Text.RegularExpressions.Regex.IsMatch(id.Trim(), @"^[A-Za-z_]+-\d+$");
+
+    // WikiTree IDs must start with an uppercase letter (e.g., Dixon-24081, not dixon-24081)
+    private static string NormaliseWikiTreeId(string id)
+    {
+        id = id.Trim();
+        return id.Length > 0 ? char.ToUpperInvariant(id[0]) + id[1..] : id;
+    }
+
+    private async Task StartSearch()
+    {
+        if (string.IsNullOrWhiteSpace(_personId)) return;
+
+        _isSearching = true;
+        _errorMessage = null;
+
+        try
+        {
+            SearchJobDto? job;
+            if (IsWikiTreeId(_personId))
+            {
+                job = await ApiClient.StartWikiTreeSearchAsync(NormaliseWikiTreeId(_personId), _accessToken);
+            }
+            else
+            {
+                if (_accessToken is null)
+                {
+                    _errorMessage = "Connect FamilySearch first to search by FamilySearch ID.";
+                    return;
+                }
+                job = await ApiClient.StartSearchAsync(_personId.Trim().ToUpper(), _accessToken);
+            }
+
+            if (job is not null)
+            {
+                _progressUrl = $"/search/{job.JobId}";
+                Nav.NavigateTo(_progressUrl);
+            }
+            else
+            {
+                _errorMessage = "Failed to start search job. Please check the API is running.";
+            }
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = $"Search failed: {ex.Message}";
+        }
+        finally
+        {
+            _isSearching = false;
+        }
+    }
+}

@@ -1,0 +1,188 @@
+@page "/search/{JobId:guid}"
+@rendermode InteractiveServer
+@using TreeResearcher.Web.Services
+@inject TreeResearcherApiClient ApiClient
+@inject NavigationManager Nav
+@implements IDisposable
+
+<PageTitle>TreeResearcher — Research in Progress</PageTitle>
+
+<div class="row justify-content-center">
+    <div class="col-lg-7">
+        <div class="card shadow-sm">
+            <div class="card-header bg-dark text-white">
+                <h4 class="mb-0">
+                    <i class="bi bi-gear-wide-connected me-2"></i>Research Job
+                    <small class="text-muted ms-2 fs-6">@JobId.ToString()[..8]...</small>
+                </h4>
+            </div>
+            <div class="card-body p-4">
+                @if (_job is null)
+                {
+                    <div class="text-center py-4">
+                        <div class="spinner-border text-primary mb-3" role="status"></div>
+                        <p>Loading job status...</p>
+                    </div>
+                }
+                else if (_job.Status == "Failed")
+                {
+                    <div class="alert alert-danger">
+                        <h5><i class="bi bi-x-circle me-2"></i>Research Failed</h5>
+                        <p class="mb-0">@_job.ErrorMessage</p>
+                    </div>
+                    @if (IsAuthError(_job.ErrorMessage))
+                    {
+                        <a href="/?clearAuth=true" class="btn btn-primary">
+                            <i class="bi bi-person-check me-1"></i>Reconnect FamilySearch
+                        </a>
+                    }
+                    else
+                    {
+                        <a href="/" class="btn btn-secondary">
+                            <i class="bi bi-arrow-left me-1"></i>Try Again
+                        </a>
+                    }
+                }
+                else if (_job.Status == "Completed" && _job.ResultPersonId.HasValue)
+                {
+                    <div class="alert alert-success">
+                        <h5><i class="bi bi-check-circle me-2"></i>Research Complete!</h5>
+                        <p class="mb-0">@_job.ProgressMessage Taking you to the results...</p>
+                    </div>
+                    <div class="d-flex align-items-center gap-3">
+                        <div class="spinner-border spinner-border-sm text-success" role="status"></div>
+                        <span class="text-muted">Redirecting...</span>
+                    </div>
+                }
+                else
+                {
+                    <div class="mb-4">
+                        <div class="d-flex justify-content-between mb-2">
+                            <span class="fw-semibold">@_job.ProgressMessage</span>
+                            <span class="text-muted">@_job.ProgressPercent%</span>
+                        </div>
+                        <div class="progress" style="height: 20px;">
+                            <div class="progress-bar progress-bar-striped progress-bar-animated bg-success"
+                                 role="progressbar"
+                                 style="width: @_job.ProgressPercent%"
+                                 aria-valuenow="@_job.ProgressPercent"
+                                 aria-valuemin="0" aria-valuemax="100">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row g-2 text-center mb-3">
+                        @foreach (var (step, label, icon, threshold) in _steps)
+                        {
+                            var isDone = _job.ProgressPercent >= threshold;
+                            var isActive = _job.ProgressPercent >= (threshold - 20) && !isDone;
+                            <div class="col-6 col-md-3">
+                                <div class="p-2 rounded @(isDone ? "bg-success bg-opacity-10 border border-success" : isActive ? "bg-primary bg-opacity-10 border border-primary" : "bg-light")">
+                                    <i class="bi @icon fs-4 @(isDone ? "text-success" : isActive ? "text-primary" : "text-muted")"></i>
+                                    <div class="small mt-1 @(isDone || isActive ? "fw-semibold" : "text-muted")">@label</div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+
+                    <div class="text-muted small">
+                        <i class="bi bi-clock me-1"></i>
+                        Started @_job.CreatedAt.ToLocalTime().ToString("HH:mm:ss") &mdash; auto-refreshing every 3 seconds
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div class="text-center mt-3">
+            <a href="/" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-arrow-left me-1"></i>Start New Search
+            </a>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public Guid JobId { get; set; }
+
+    private SearchJobDto? _job;
+
+    private static bool IsAuthError(string? msg) =>
+        msg is not null && (msg.Contains("expired", StringComparison.OrdinalIgnoreCase) ||
+                            msg.Contains("session", StringComparison.OrdinalIgnoreCase) ||
+                            msg.Contains("Unauthorized", StringComparison.OrdinalIgnoreCase));
+    private CancellationTokenSource _cts = new();
+
+    private static readonly (string Step, string Label, string Icon, int Threshold)[] _steps =
+    [
+        ("fetch", "FamilySearch", "bi-cloud-download", 35),
+        ("external", "External Sources", "bi-search", 55),
+        ("resolve", "Resolve Identities", "bi-diagram-3", 75),
+        ("report", "Build Report", "bi-file-earmark-text", 95),
+    ];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _job = await ApiClient.GetJobStatusAsync(JobId);
+
+        if (_job?.Status == "Completed" && _job.ResultPersonId.HasValue)
+        {
+            Nav.NavigateTo($"/person/{_job.ResultPersonId}", forceLoad: true);
+        }
+    }
+
+    // OnAfterRenderAsync only fires in interactive mode — never during SSR pre-rendering.
+    // This guarantees the poll loop has a live circuit to call StateHasChanged on.
+    protected override Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && _job?.Status is not ("Completed" or "Failed"))
+        {
+            _ = PollAsync(_cts.Token);
+        }
+        return Task.CompletedTask;
+    }
+
+    private async Task PollAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                await Task.Delay(3000, ct);
+
+                var updated = await ApiClient.GetJobStatusAsync(JobId);
+                if (updated is not null) _job = updated;
+
+                // InvokeAsync is required here — after Task.Delay the continuation runs on a
+                // thread-pool thread, not the Blazor circuit thread. InvokeAsync dispatches
+                // StateHasChanged safely back onto the circuit.
+                await InvokeAsync(StateHasChanged);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch
+            {
+                // API temporarily unreachable; next tick will retry
+            }
+
+            // Navigation must be outside the catch block so exceptions from Nav.NavigateTo
+            // are not swallowed, and the loop exits cleanly.
+            if (_job?.Status == "Failed")
+                return;
+
+            if (_job?.Status == "Completed" && _job.ResultPersonId.HasValue)
+            {
+                await Task.Delay(1500, ct);
+                Nav.NavigateTo($"/person/{_job.ResultPersonId}", forceLoad: true);
+                return;
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+}

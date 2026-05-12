@@ -1,0 +1,30 @@
+@* Renders a colored badge showing a confidence score *@
+
+<span class="badge @BadgeClass" title="Confidence: @(Score.ToString("P0"))">
+    <i class="bi @IconClass me-1"></i>@(Score.ToString("P0"))
+</span>
+
+@code {
+    [Parameter, EditorRequired] public double Score { get; set; }
+    [Parameter] public string Size { get; set; } = "md";
+
+    private string BadgeClass => (Score, Size) switch
+    {
+        ( >= 0.80, "lg") => "bg-success fs-6",
+        ( >= 0.80, "sm") => "bg-success small",
+        ( >= 0.80, _)    => "bg-success",
+        ( >= 0.60, "lg") => "bg-warning text-dark fs-6",
+        ( >= 0.60, "sm") => "bg-warning text-dark small",
+        ( >= 0.60, _)    => "bg-warning text-dark",
+        (_, "lg") => "bg-danger fs-6",
+        (_, "sm") => "bg-danger small",
+        _ => "bg-danger"
+    };
+
+    private string IconClass => Score switch
+    {
+        >= 0.80 => "bi-shield-check",
+        >= 0.60 => "bi-shield-half",
+        _ => "bi-shield-exclamation"
+    };
+}

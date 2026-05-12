@@ -1,0 +1,71 @@
+/* TreeResearcher Application Styles */
+
+:root {
+    --tr-primary: #1a6b3a;
+    --tr-secondary: #4a7c5a;
+}
+
+/* Fact rows */
+.fact-row:last-child {
+    border-bottom: none !important;
+}
+
+.fact-row:hover {
+    background-color: rgba(0, 0, 0, 0.02);
+    transition: background-color 0.15s ease;
+}
+
+/* Confidence badge sizing */
+.badge.fs-6 {
+    font-size: 0.875rem !important;
+}
+
+/* Progress bar */
+.progress {
+    border-radius: 0.5rem;
+}
+
+/* Card headers */
+.card-header {
+    font-weight: 500;
+}
+
+/* Navbar brand */
+.navbar-brand {
+    font-size: 1.25rem;
+    letter-spacing: -0.5px;
+}
+
+/* Person detail header */
+.person-header {
+    background: linear-gradient(135deg, #1a1a2e, #16213e);
+}
+
+/* Details/summary styling */
+details > summary {
+    list-style: none;
+}
+
+details > summary::-webkit-details-marker {
+    display: none;
+}
+
+details > summary::before {
+    content: "▶ ";
+    font-size: 0.7em;
+}
+
+details[open] > summary::before {
+    content: "▼ ";
+}
+
+/* Loading spinner overlay */
+.loading-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(255, 255, 255, 0.8);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 9999;
+}
